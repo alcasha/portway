@@ -9,8 +9,11 @@ permissions:
   contents: write
 
 jobs:
-  release:
+  build-amd64:
     runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.semver.outputs.version }}
+      should_release: ${{ steps.semver.outputs.should_release }}
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -33,24 +36,75 @@ jobs:
           sudo apt-get install -y --no-install-recommends \
             gcc-mingw-w64-x86-64 \
             libgl1-mesa-dev \
-            xorg-dev
+            xorg-dev \
+            libwayland-dev \
+            libxkbcommon-dev
 
-      - name: Build all binaries
+      - name: Build multi-arch server/agent and amd64 clients
         if: steps.semver.outputs.should_release == 'true'
         run: make build-all
 
-      - name: Generate SHA256 checksums
+      - name: Upload build artifacts
         if: steps.semver.outputs.should_release == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: dist-amd64
+          path: |
+            dist/portway-*
+            dist/RELEASE_NOTES.md
+
+  build-client-arm64:
+    needs: build-amd64
+    if: needs.build-amd64.outputs.should_release == 'true'
+    runs-on: ubuntu-24.04-arm
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Go
+        uses: actions/setup-go@v5
+        with:
+          go-version-file: go.work
+
+      - name: Install CGo / Fyne dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            libgl1-mesa-dev \
+            xorg-dev \
+            libwayland-dev \
+            libxkbcommon-dev
+
+      - name: Build Linux arm64 client
+        run: make build-client-linux-arm64
+
+      - name: Upload arm64 client artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: dist-client-arm64
+          path: dist/portway-client-linux-arm64
+
+  release:
+    needs: [build-amd64, build-client-arm64]
+    if: needs.build-amd64.outputs.should_release == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download build artifacts
+        uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+
+      - name: Generate SHA256 checksums
         run: |
           cd dist
           sha256sum portway-* > SHA256SUMS.txt
 
       - name: Create GitHub Release
-        if: steps.semver.outputs.should_release == 'true'
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: ${{ steps.semver.outputs.version }}
-          name: Portway ${{ steps.semver.outputs.version }}
+          tag_name: ${{ needs.build-amd64.outputs.version }}
+          name: Portway ${{ needs.build-amd64.outputs.version }}
           body_path: dist/RELEASE_NOTES.md
           files: |
             dist/portway-*

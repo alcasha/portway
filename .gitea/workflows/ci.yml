@@ -2,9 +2,9 @@ name: CI
 
 on:
   push:
-    branches: [dev, main]
+    branches: [main]
   pull_request:
-    branches: [dev, main]
+    branches: [main]
 
 jobs:
   test-and-build:
@@ -26,7 +26,9 @@ jobs:
           $SUDO apt-get install -y --no-install-recommends \
             gcc-mingw-w64-x86-64 \
             libgl1-mesa-dev \
-            xorg-dev
+            xorg-dev \
+            libwayland-dev \
+            libxkbcommon-dev
 
       - name: Run tests
         run: go test -race ./libs/... ./server/... ./agent/...
