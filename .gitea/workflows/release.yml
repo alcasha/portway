@@ -1,0 +1,83 @@
+name: Release
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Set up Go
+        uses: actions/setup-go@v5
+        with:
+          go-version-file: go.work
+
+      - name: Compute next semantic version
+        id: semver
+        run: ./scripts/next-semver.sh
+
+      - name: Install CGo / Fyne, MinGW & release tools
+        if: steps.semver.outputs.should_release == 'true'
+        run: |
+          SUDO=""
+          command -v sudo >/dev/null && SUDO="sudo"
+          $SUDO apt-get update
+          $SUDO apt-get install -y --no-install-recommends \
+            curl \
+            jq \
+            gcc-mingw-w64-x86-64 \
+            libgl1-mesa-dev \
+            xorg-dev
+
+      - name: Build all binaries
+        if: steps.semver.outputs.should_release == 'true'
+        run: make build-all
+
+      - name: Generate SHA256 checksums
+        if: steps.semver.outputs.should_release == 'true'
+        run: |
+          cd dist
+          sha256sum portway-* > SHA256SUMS.txt
+
+      - name: Create Gitea Release & upload assets
+        if: steps.semver.outputs.should_release == 'true'
+        env:
+          GITEA_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG_NAME: ${{ steps.semver.outputs.version }}
+        run: |
+          set -euo pipefail
+          API_BASE="${GITHUB_SERVER_URL%/}/api/v1/repos/${GITHUB_REPOSITORY}"
+          BODY="$(cat dist/RELEASE_NOTES.md)"
+
+          PAYLOAD="$(jq -n \
+            --arg tag "${TAG_NAME}" \
+            --arg target "${GITHUB_SHA}" \
+            --arg name "Portway ${TAG_NAME}" \
+            --arg body "${BODY}" \
+            '{tag_name: $tag, target_commitish: $target, name: $name, body: $body, draft: false, prerelease: false}')"
+
+          RELEASE_RESP="$(curl -sS -f -X POST "${API_BASE}/releases" \
+            -H "Authorization: token ${GITEA_TOKEN}" \
+            -H "Content-Type: application/json" \
+            -d "${PAYLOAD}")"
+
+          RELEASE_ID="$(echo "${RELEASE_RESP}" | jq -r '.id')"
+          if [ -z "${RELEASE_ID}" ] || [ "${RELEASE_ID}" = "null" ]; then
+            echo "Failed to create Gitea release: ${RELEASE_RESP}"
+            exit 1
+          fi
+
+          for file in dist/portway-* dist/SHA256SUMS.txt; do
+            fname="$(basename "${file}")"
+            echo "Uploading ${fname}..."
+            curl -sS -f -X POST "${API_BASE}/releases/${RELEASE_ID}/assets?name=${fname}" \
+              -H "Authorization: token ${GITEA_TOKEN}" \
+              -F "attachment=@${file}" >/dev/null
+          done

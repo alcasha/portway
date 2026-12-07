@@ -1,0 +1,57 @@
+name: Release
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Set up Go
+        uses: actions/setup-go@v5
+        with:
+          go-version-file: go.work
+
+      - name: Compute next semantic version
+        id: semver
+        run: ./scripts/next-semver.sh
+
+      - name: Install CGo / Fyne & MinGW dependencies
+        if: steps.semver.outputs.should_release == 'true'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            gcc-mingw-w64-x86-64 \
+            libgl1-mesa-dev \
+            xorg-dev
+
+      - name: Build all binaries
+        if: steps.semver.outputs.should_release == 'true'
+        run: make build-all
+
+      - name: Generate SHA256 checksums
+        if: steps.semver.outputs.should_release == 'true'
+        run: |
+          cd dist
+          sha256sum portway-* > SHA256SUMS.txt
+
+      - name: Create GitHub Release
+        if: steps.semver.outputs.should_release == 'true'
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ steps.semver.outputs.version }}
+          name: Portway ${{ steps.semver.outputs.version }}
+          body_path: dist/RELEASE_NOTES.md
+          files: |
+            dist/portway-*
+            dist/SHA256SUMS.txt

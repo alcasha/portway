@@ -1,0 +1,7 @@
+[Details]
+Icon = "icon.png"
+Name = "Portway"
+ID = "io.github.alcasha.portway"
+
+[Migrations]
+fyneDo = true

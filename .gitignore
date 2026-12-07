@@ -1,0 +1,10 @@
+dist/
+./.tmp/
+certs/
+*.crt
+*.key
+*.pem
+.env
+.env.*
+*.tar.gz
+*.zip

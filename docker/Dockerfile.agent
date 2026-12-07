@@ -1,0 +1,19 @@
+FROM golang:1.26-alpine AS builder
+
+ENV GOWORK=/app/go.work
+WORKDIR /app
+COPY ./ ./
+
+RUN CGO_ENABLED=0 GOOS=linux \
+    go build -ldflags="-s -w" \
+    -o /app/portway-agent ./agent/main
+
+FROM alpine:3.20
+WORKDIR /app
+
+COPY --from=builder /app/portway-agent ./portway-agent
+
+RUN adduser -D appuser && chown -R appuser /app
+USER appuser
+
+ENTRYPOINT ["./portway-agent"]

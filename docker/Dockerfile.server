@@ -1,0 +1,21 @@
+FROM golang:1.26-alpine AS builder
+
+ENV GOWORK=/app/go.work
+WORKDIR /app
+COPY ./ ./
+
+RUN CGO_ENABLED=0 GOOS=linux \
+    go build -ldflags="-s -w" \
+    -o /app/portway-server ./server/main
+
+FROM alpine:3.20
+WORKDIR /app
+ENV PORT=8080
+
+COPY --from=builder /app/portway-server ./portway-server
+
+RUN adduser -D appuser && chown -R appuser /app
+USER appuser
+
+EXPOSE $PORT
+CMD ["./portway-server"]
