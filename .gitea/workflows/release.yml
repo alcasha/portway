@@ -34,7 +34,9 @@ jobs:
             jq \
             gcc-mingw-w64-x86-64 \
             libgl1-mesa-dev \
-            xorg-dev
+            xorg-dev \
+            libwayland-dev \
+            libxkbcommon-dev
 
       - name: Build all binaries
         if: steps.semver.outputs.should_release == 'true'
