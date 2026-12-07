@@ -12,15 +12,20 @@ ROOT_DIR="$(cd "${SCRIPT_DIR}/.." && pwd)"
 
 VER="$1"
 IMAGE_NAME="${IMAGE_NAME:-portway-server}"
+PLATFORMS="${PLATFORMS:-linux/amd64,linux/arm64}"
 TAG="${IMAGE_NAME}:${VER}"
+
 if [ -n "${REGISTRY:-}" ]; then
     TAG="${REGISTRY%/}/${TAG}"
-fi
-
-docker build --progress=plain -f "${ROOT_DIR}/docker/Dockerfile.server" \
-    -t "${TAG}" \
-    "${ROOT_DIR}"
-
-if [ -n "${REGISTRY:-}" ]; then
-    docker push "${TAG}"
+    docker buildx build --progress=plain \
+        --platform "${PLATFORMS}" \
+        -f "${ROOT_DIR}/docker/Dockerfile.server" \
+        -t "${TAG}" \
+        --push \
+        "${ROOT_DIR}"
+else
+    docker build --progress=plain \
+        -f "${ROOT_DIR}/docker/Dockerfile.server" \
+        -t "${TAG}" \
+        "${ROOT_DIR}"
 fi
